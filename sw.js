@@ -1,8 +1,8 @@
-/* LoteriAndo PWA — versão 13.14.0
+/* LoteriAndo PWA — versão 13.14.1
    Rede primeiro para que a versão publicada seja verificada ao abrir o app.
    O cache é usado como alternativa quando o aparelho estiver offline.
 */
-const CACHE_NAME = 'loteriando-v13.14.0';
+const CACHE_NAME = 'loteriando-v13.14.1';
 const APP_SHELL = [
   './',
   './index.html',
