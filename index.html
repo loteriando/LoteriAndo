@@ -238,6 +238,12 @@ button{cursor:pointer;}
 .comparacao-insights{margin:10px 0;padding:12px;background:#f8fbff;border:1px solid #dce8f2;border-radius:10px}
 .comparacao-insights strong{color:#174f80}
 
+.coletiva-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.coletiva-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;background:#f7faff;border:1px solid #e0ebf5;border-radius:9px;font-size:12px;color:#36536b}
+.coletiva-row strong{color:#174f80;white-space:nowrap}
+.coletiva-muted{font-size:11px;color:#71869a;line-height:1.45;margin:7px 0 0}
+.coletiva-loading{font-size:12px;color:#55718a;padding:8px 0}
+
 
 </style>
 </head>
@@ -371,6 +377,12 @@ button{cursor:pointer;}
         <h5 class="leitura-title">O que aconteceu neste período?</h5>
         <ul id="leituraHistorica" class="leitura-list"><li class="leitura-item neutral"><span class="leitura-dot"></span><span>A interpretação será apresentada após carregar o histórico.</span></li></ul>
         <p class="leitura-note">Leitura descritiva dos dados históricos. Não representa previsão de resultados futuros.</p>
+      </div>
+      <div class="leitura-box" aria-label="Análise coletiva dos grupos">
+        <h5 class="leitura-title">Como este grupo se comportou em relação aos demais?</h5>
+        <div id="analiseColetivaStatus" class="coletiva-loading">A análise coletiva será apresentada após carregar os dados.</div>
+        <div id="analiseColetivaResultado"></div>
+        <p class="coletiva-muted">A semelhança é calculada pela proximidade das variações dos cinco componentes no período. A divergência compara cada variação com a média dos 84 grupos. É uma descrição matemática, não uma previsão.</p>
       </div>
     </section>
 
@@ -931,6 +943,67 @@ function gerarLeituraHistorica(primeiro,ultimo,grupo,total){
   ul.innerHTML=itens.map(x=>`<li class="leitura-item ${x.tipo}"><span class="leitura-dot"></span><span>${x.texto}</span></li>`).join('');
 }
 
+async function consultarFotografiaColetiva(concurso){
+  const campos='concurso_referencia,numero_grupo,score_atraso,score_frequencia,score_recencia,score_tendencia,score_consistencia';
+  const params=new URLSearchParams({
+    concurso_referencia:`eq.${concurso}`,
+    numero_grupo:'gte.1',
+    select:campos,
+    order:'numero_grupo.asc',
+    apikey:LOTERIANDO_PUBLISHABLE_KEY
+  });
+  const url=`${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
+  const resposta=await fetch(url,{headers:{'apikey':LOTERIANDO_PUBLISHABLE_KEY,'Accept':'application/json','Range':'0-99','Range-Unit':'items'}});
+  const texto=await resposta.text();
+  let dados;try{dados=JSON.parse(texto)}catch(_){throw new Error(texto||`HTTP ${resposta.status}`)}
+  if(!resposta.ok)throw new Error(dados?.message||`HTTP ${resposta.status}`);
+  if(!Array.isArray(dados))throw new Error('Resposta inválida na análise coletiva.');
+  return dados;
+}
+
+async function analisarComportamentoColetivo(numeroGrupo){
+  const status=document.getElementById('analiseColetivaStatus');
+  const resultado=document.getElementById('analiseColetivaResultado');
+  status.className='coletiva-loading';
+  status.textContent='Comparando a evolução dos 84 grupos no período selecionado...';
+  resultado.innerHTML='';
+  try{
+    const quantidade=evolucaoPeriodoAtual==='todos'?TOTAL_CONCURSOS:Number(evolucaoPeriodoAtual);
+    const inicio=Math.max(1,TOTAL_CONCURSOS-quantidade+1);
+    const fim=TOTAL_CONCURSOS;
+    const [fotoInicial,fotoFinal]=await Promise.all([consultarFotografiaColetiva(inicio),consultarFotografiaColetiva(fim)]);
+    if(evolucaoGrupoAtual!==numeroGrupo)return;
+    const porGrupo=new Map();
+    fotoInicial.forEach(x=>porGrupo.set(Number(x.numero_grupo),{inicio:x}));
+    fotoFinal.forEach(x=>{const item=porGrupo.get(Number(x.numero_grupo))||{};item.fim=x;porGrupo.set(Number(x.numero_grupo),item)});
+    const campos=EVOLUCAO_COMPONENTES;
+    const grupos=Array.from(porGrupo.entries()).filter(([n,x])=>x.inicio&&x.fim).map(([n,x])=>({grupo:n,variacoes:campos.map(([c])=>numeroValido(x.inicio[c])&&numeroValido(x.fim[c])?Number(x.fim[c])-Number(x.inicio[c]):null)}));
+    if(fotoInicial.length!==84||fotoFinal.length!==84)throw new Error(`Fotografias incompletas nas extremidades: ${fotoInicial.length} no início e ${fotoFinal.length} no fim; eram esperadas 84 em cada uma.`);
+    const alvo=grupos.find(x=>x.grupo===Number(numeroGrupo));
+    if(!alvo)throw new Error('Não foi possível localizar o grupo selecionado nas fotografias do período.');
+    const medias=campos.map((_,i)=>{const validos=grupos.map(g=>g.variacoes[i]).filter(v=>v!==null);return validos.length?validos.reduce((a,b)=>a+b,0)/validos.length:null});
+    const semelhantes=grupos.filter(x=>x.grupo!==Number(numeroGrupo)).map(x=>{
+      const pares=x.variacoes.map((v,i)=>({a:v,b:alvo.variacoes[i]})).filter(p=>p.a!==null&&p.b!==null);
+      if(pares.length<3)return null;
+      const distancia=Math.sqrt(pares.reduce((s,p)=>s+Math.pow(p.a-p.b,2),0)/pares.length);
+      return {grupo:x.grupo,distancia,componentes:pares.length};
+    }).filter(Boolean).sort((a,b)=>a.distancia-b.distancia).slice(0,3);
+    if(!semelhantes.length)throw new Error('Não há componentes suficientes para identificar grupos com evolução semelhante.');
+    const divergencias=campos.map(([campo,nome],i)=>({nome,valor:alvo.variacoes[i],media:medias[i],distancia:alvo.variacoes[i]===null||medias[i]===null?null:Math.abs(alvo.variacoes[i]-medias[i])})).filter(x=>x.distancia!==null).sort((a,b)=>b.distancia-a.distancia);
+    if(!divergencias.length)throw new Error('Não há componentes válidos para comparar com a média coletiva.');
+    const fmt=v=>`${v>0?'+':''}${formatarNumero(v)} pontos`;
+    const linhasSemelhantes=semelhantes.map((x,i)=>`<li class="coletiva-row"><span>${i+1}º mais semelhante: <strong>Grupo ${String(x.grupo).padStart(2,'0')}</strong></span><strong>Diferença média ${formatarNumero(x.distancia)} (${x.componentes}/5 componentes)</strong></li>`).join('');
+    const d=divergencias[0];
+    const sentido=d.valor-d.media>0?'avançou mais':'avançou menos (ou recuou mais)';
+    resultado.innerHTML=`<div class="comparacao-insights"><strong>Grupos com evolução mais parecida</strong><ol class="coletiva-list">${linhasSemelhantes}</ol><p class="coletiva-muted">A ordem considera a menor distância média entre as variações dos cinco componentes. Quanto menor o valor, mais parecida foi a evolução.</p></div><div class="comparacao-insights"><strong>Maior diferença em relação à média dos 84 grupos</strong><p style="font-size:12px;line-height:1.5;color:#36536b;margin:8px 0">No componente <strong>${d.nome}</strong>, o Grupo ${String(numeroGrupo).padStart(2,'0')} ${sentido} que a média dos grupos: ${fmt(d.valor)} contra ${fmt(d.media)} na média coletiva.</p></div><div class="comparacao-insights"><strong>Variações do grupo e média coletiva</strong><ul class="coletiva-list">${divergencias.map(x=>`<li class="coletiva-row"><span>${x.nome}</span><span><strong>${fmt(x.valor)}</strong><br><small>Média: ${fmt(x.media)}</small></span></li>`).join('')}</ul></div>`;
+    status.textContent=`Análise concluída com 84 grupos, nos concursos ${inicio} a ${fim}.`;
+  }catch(erro){
+    console.error('Erro na análise coletiva:',erro);
+    status.className='evolucao-status error';
+    status.textContent=`Não foi possível concluir a análise coletiva: ${erro.message}`;
+  }
+}
+
 async function carregarEvolucaoGrupo(numeroGrupo){
   const status=document.getElementById('evolucaoStatus');
   const resumo=document.getElementById('evolucaoResumo');
@@ -978,6 +1051,7 @@ async function carregarEvolucaoGrupo(numeroGrupo){
     renderizarComparacao('evolucaoIndiceTexto','Índice',primeiro.indice_loteriando,ultimo.indice_loteriando,false);
     renderizarComponentes(primeiro,ultimo);
     gerarLeituraHistorica(primeiro,ultimo,numeroGrupo,todos.length);
+    analisarComportamentoColetivo(numeroGrupo);
     status.textContent=`Histórico carregado: ${todos.length.toLocaleString('pt-BR')} fotografias do Grupo ${String(numeroGrupo).padStart(2,'0')}. O período selecionado será mantido ao consultar outros grupos.`;
   }catch(erro){
     console.error('Erro ao carregar evolução histórica:',erro);
@@ -1040,7 +1114,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape')fecharGrupoModal();
 });
 
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.16.1';inicializarSeletorPeriodo();preencherHistorico();carregarRanking('3077');});
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.16.2';inicializarSeletorPeriodo();preencherHistorico();carregarRanking('3077');});
 </script>
 
 <script>

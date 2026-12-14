@@ -1,7 +1,7 @@
-LoteriAndo — versão 13.16.0
+LoteriAndo — versão 13.16.2
 
-FASE 13.16 — Inteligência e interpretação histórica.
+FASE 13.16.2 — Análise coletiva dos 84 grupos.
 
-Arquivos principais: index.html, manifest.json, sw.js e ícones.
+Inclui identificação dos grupos com evolução mais semelhante e divergências de cada componente em relação à média dos 84 grupos, usando as fotografias existentes nas extremidades do período selecionado.
 
-A interpretação utiliza exclusivamente as fotografias históricas existentes no Supabase. Não realiza gravações, alterações ou exclusões no banco de dados.
+Somente leitura. Não realiza gravações, alterações ou exclusões no Supabase.
