@@ -229,12 +229,12 @@ button{cursor:pointer;}
           <button type="button" class="historico-btn" id="btnPrimeiro" title="Ir para o concurso 1" onclick="irParaConcurso(1)">⏮</button>
           <button type="button" class="historico-btn" id="btnAnterior" title="Concurso anterior" onclick="navegarConcurso(-1)">◀</button>
           <button type="button" class="historico-btn" id="btnProximo" title="Próximo concurso" onclick="navegarConcurso(1)">▶</button>
-          <button type="button" class="historico-btn" id="btnUltimo" title="Ir para o concurso 3076" onclick="irParaConcurso(3076)">⏭</button>
+          <button type="button" class="historico-btn" id="btnUltimo" title="Ir para o concurso 3077" onclick="irParaConcurso(3077)">⏭</button>
         </div>
       </div>
     </div>
 
-    <div id="rankingStatus" class="ranking-status">Carregando fotografia do concurso 3076...</div>
+    <div id="rankingStatus" class="ranking-status">Carregando fotografia do concurso 3077...</div>
     <div id="resultadoConcurso" class="ranking-status" style="display:none;margin-top:12px"></div>
 
     <div class="ranking-table-wrap">
@@ -301,7 +301,7 @@ button{cursor:pointer;}
     <p class="panel-subtitle">Consulte os concursos cadastrados, suas datas e as seis dezenas sorteadas.</p>
     <div class="history-tools">
       <label for="filtroResultado">Localizar concurso</label>
-      <input id="filtroResultado" type="number" min="1" max="3076" placeholder="Digite o número do concurso">
+      <input id="filtroResultado" type="number" min="1" max="3077" placeholder="Digite o número do concurso">
       <button type="button" onclick="filtrarResultados()">CONSULTAR</button>
       <button type="button" class="history-clear" onclick="limparFiltroResultados()">LIMPAR</button>
     </div>
@@ -495,8 +495,8 @@ function criarUrlSnapshot(concurso){
   return `${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
 }
 
-const TOTAL_CONCURSOS = 3076;
-let concursoAtual = 3076;
+const TOTAL_CONCURSOS = 3077;
+let concursoAtual = 3077;
 let ordenacaoRanking = {campo:'posicao_ranking', direcao:'asc'};
 
 function preencherHistorico(){
@@ -752,7 +752,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape')fecharGrupoModal();
 });
 
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.14.2';preencherHistorico();carregarRanking('3076');});
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.14.3';preencherHistorico();carregarRanking('3077');});
 </script>
 
 <script>
