@@ -1,13 +1,7 @@
-LoteriAndo — versão 13.14.2
+LoteriAndo — versão 13.16.0
 
-# LoteriAndo — FASE 4
+FASE 13.16 — Inteligência e interpretação histórica.
 
-Aplicativo Web/PWA para consulta local de matrizes V-K-T-M.
+Arquivos principais: index.html, manifest.json, sw.js e ícones.
 
-Arquivos:
-- index.html — aplicação
-- manifest.json — instalação como PWA
-- sw.js — cache/offline
-- icon.svg — ícone
-
-Hospedagem gratuita recomendada: GitHub Pages.
+A interpretação utiliza exclusivamente as fotografias históricas existentes no Supabase. Não realiza gravações, alterações ou exclusões no banco de dados.

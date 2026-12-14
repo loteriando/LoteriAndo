@@ -223,6 +223,18 @@ button{cursor:pointer;}
 @media(max-width:500px){.evolucao-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.evolucao-box{padding:11px}.evolucao-head{align-items:flex-start}.evolucao-period-control{width:100%;justify-content:space-between}.evolucao-period-control select{flex:1;max-width:none}.evolucao-comparison .period-value{padding:8px 4px}.evolucao-comparison .period-value strong{font-size:16px}}
 @media(max-width:500px){.evolucao-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.evolucao-box{padding:11px}}
 
+/* FASE 13.16 — interpretação histórica */
+.leitura-box{margin-top:12px;padding:13px;background:#fff;border:1px solid #dce8f2;border-radius:11px}
+.leitura-title{font-size:13px;font-weight:800;color:#174f80;margin:0 0 8px}
+.leitura-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.leitura-item{display:flex;gap:9px;align-items:flex-start;font-size:12px;line-height:1.45;color:#36536b}
+.leitura-dot{flex:0 0 8px;width:8px;height:8px;margin-top:4px;border-radius:50%;background:#2784c7}
+.leitura-item.positive .leitura-dot{background:#16804a}.leitura-item.negative .leitura-dot{background:#c04444}.leitura-item.neutral .leitura-dot{background:#8999a8}
+.leitura-note{font-size:10px;color:#71869a;margin:9px 0 0}
+.comparacao-insights{margin:10px 0;padding:12px;background:#f8fbff;border:1px solid #dce8f2;border-radius:10px}
+.comparacao-insights strong{color:#174f80}
+
+
 </style>
 </head>
 <body>
@@ -350,6 +362,11 @@ button{cursor:pointer;}
       <div class="evolucao-chart-card">
         <div class="evolucao-chart-title">Componentes do índice</div>
         <div id="graficoComponentes" class="evolucao-components"></div>
+      </div>
+      <div class="leitura-box" aria-label="Interpretação do histórico">
+        <h5 class="leitura-title">O que aconteceu neste período?</h5>
+        <ul id="leituraHistorica" class="leitura-list"><li class="leitura-item neutral"><span class="leitura-dot"></span><span>A interpretação será apresentada após carregar o histórico.</span></li></ul>
+        <p class="leitura-note">Leitura descritiva dos dados históricos. Não representa previsão de resultados futuros.</p>
       </div>
     </section>
 
@@ -866,6 +883,37 @@ function renderizarComponentes(primeiro,ultimo){
   }).join('');
 }
 
+function numeroValido(v){return v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));}
+function gerarLeituraHistorica(primeiro,ultimo,grupo,total){
+  const itens=[];
+  const deltaIndice=numeroValido(primeiro.indice_loteriando)&&numeroValido(ultimo.indice_loteriando)
+    ? Number(ultimo.indice_loteriando)-Number(primeiro.indice_loteriando):null;
+  const deltaPos=numeroValido(primeiro.posicao_ranking)&&numeroValido(ultimo.posicao_ranking)
+    ? Number(primeiro.posicao_ranking)-Number(ultimo.posicao_ranking):null;
+  if(deltaPos!==null){
+    if(deltaPos>0)itens.push({tipo:'positive',texto:`O Grupo ${String(grupo).padStart(2,'0')} ganhou ${deltaPos} ${deltaPos===1?'posição':'posições'} no ranking, passando do ${primeiro.posicao_ranking}º para o ${ultimo.posicao_ranking}º lugar.`});
+    else if(deltaPos<0)itens.push({tipo:'negative',texto:`O grupo perdeu ${Math.abs(deltaPos)} ${Math.abs(deltaPos)===1?'posição':'posições'} no ranking, passando do ${primeiro.posicao_ranking}º para o ${ultimo.posicao_ranking}º lugar.`});
+    else itens.push({tipo:'neutral',texto:`A posição no ranking permaneceu em ${ultimo.posicao_ranking}º lugar entre as fotografias inicial e final.`});
+  }
+  if(deltaIndice!==null){
+    const sinal=deltaIndice>0?'+':'';
+    if(deltaIndice>=1)itens.push({tipo:'positive',texto:`O Índice LoteriAndo aumentou ${sinal}${formatarNumero(deltaIndice)} ponto(s), de ${formatarNumero(primeiro.indice_loteriando)} para ${formatarNumero(ultimo.indice_loteriando)}.`});
+    else if(deltaIndice<=-1)itens.push({tipo:'negative',texto:`O Índice LoteriAndo diminuiu ${formatarNumero(deltaIndice)} ponto(s), de ${formatarNumero(primeiro.indice_loteriando)} para ${formatarNumero(ultimo.indice_loteriando)}.`});
+    else itens.push({tipo:'neutral',texto:`O Índice LoteriAndo ficou praticamente estável no período (${sinal}${formatarNumero(deltaIndice)} ponto).`});
+  }
+  const variacoes=EVOLUCAO_COMPONENTES.map(([campo,nome])=>({nome,delta:numeroValido(primeiro[campo])&&numeroValido(ultimo[campo])?Number(ultimo[campo])-Number(primeiro[campo]):null})).filter(x=>x.delta!==null);
+  if(variacoes.length){
+    const maior=[...variacoes].sort((a,b)=>b.delta-a.delta)[0];
+    const menor=[...variacoes].sort((a,b)=>a.delta-b.delta)[0];
+    if(maior.delta>=1)itens.push({tipo:'positive',texto:`O componente que mais avançou foi ${maior.nome} (+${formatarNumero(maior.delta)} pontos).`});
+    if(menor.delta<=-1)itens.push({tipo:'negative',texto:`O componente que mais recuou foi ${menor.nome} (${formatarNumero(menor.delta)} pontos).`});
+    if(Math.abs(maior.delta)<1&&Math.abs(menor.delta)<1)itens.push({tipo:'neutral',texto:'Os cinco componentes permaneceram sem mudanças expressivas entre o início e o fim do período.'});
+  }
+  if(itens.length===0)itens.push({tipo:'neutral',texto:'Não há dados suficientes nas fotografias para produzir uma interpretação deste período.'});
+  const ul=document.getElementById('leituraHistorica');
+  ul.innerHTML=itens.map(x=>`<li class="leitura-item ${x.tipo}"><span class="leitura-dot"></span><span>${x.texto}</span></li>`).join('');
+}
+
 async function carregarEvolucaoGrupo(numeroGrupo){
   const status=document.getElementById('evolucaoStatus');
   const resumo=document.getElementById('evolucaoResumo');
@@ -912,6 +960,7 @@ async function carregarEvolucaoGrupo(numeroGrupo){
     renderizarComparacao('evolucaoPosicaoTexto','Posição',primeiro.posicao_ranking,ultimo.posicao_ranking,true);
     renderizarComparacao('evolucaoIndiceTexto','Índice',primeiro.indice_loteriando,ultimo.indice_loteriando,false);
     renderizarComponentes(primeiro,ultimo);
+    gerarLeituraHistorica(primeiro,ultimo,numeroGrupo,todos.length);
     status.textContent=`Histórico carregado: ${todos.length.toLocaleString('pt-BR')} fotografias do Grupo ${String(numeroGrupo).padStart(2,'0')}. O período selecionado será mantido ao consultar outros grupos.`;
   }catch(erro){
     console.error('Erro ao carregar evolução histórica:',erro);
@@ -953,7 +1002,14 @@ async function compararGruposSelecionados(){
     const delta=(a,b)=>a==null||b==null?'—':`${Number(b)-Number(a)>0?'+':''}${fmt(Number(b)-Number(a))}`;
     const cabecalho='<tr><th>Grupo</th><th>Posição inicial → final</th><th>Índice inicial → final</th><th>Δ Índice</th><th>Δ Atraso</th><th>Δ Frequência</th><th>Δ Recência</th><th>Δ Tendência</th><th>Δ Consistência</th></tr>' ;
     const corpo=linhas.map(x=>`<tr><td><strong>Grupo ${String(x.grupo).padStart(2,'0')}</strong></td><td>${x.posIni??'—'}º → ${x.posFim??'—'}º</td><td>${fmt(x.idxIni)} → ${fmt(x.idxFim)}</td><td>${delta(x.idxIni,x.idxFim)}</td>${x.componentes.map(c=>`<td>${delta(c.a,c.b)}</td>`).join('')}</tr>`).join('');
-    resultado.innerHTML=`<div class="ranking-table-wrap"><table class="ranking-table" style="min-width:950px"><thead>${cabecalho}</thead><tbody>${corpo}</tbody></table></div><p class="evolucao-period-label">Período comparado: concursos ${Math.min(...linhas.map(x=>x.inicio))} a ${Math.max(...linhas.map(x=>x.fim))}. Valores Δ representam a diferença entre a primeira e a última fotografia de cada grupo.</p>`;
+    const maiorEvolucao=[...linhas].filter(x=>x.idxIni!=null&&x.idxFim!=null).sort((a,b)=>(Number(b.idxFim)-Number(b.idxIni))-(Number(a.idxFim)-Number(a.idxIni)))[0];
+    const melhorRanking=[...linhas].filter(x=>x.posIni!=null&&x.posFim!=null).sort((a,b)=>(Number(b.posIni)-Number(b.posFim))-(Number(a.posIni)-Number(a.posFim)))[0];
+    const maiorRecuo=[...linhas].filter(x=>x.idxIni!=null&&x.idxFim!=null).sort((a,b)=>(Number(a.idxFim)-Number(a.idxIni))-(Number(b.idxFim)-Number(b.idxIni)))[0];
+    const textos=[];
+    if(maiorEvolucao)textos.push(`<li>Maior avanço no índice: <strong>Grupo ${String(maiorEvolucao.grupo).padStart(2,'0')}</strong> (${delta(maiorEvolucao.idxIni,maiorEvolucao.idxFim)} pontos).</li>`);
+    if(melhorRanking&&Number(melhorRanking.posIni)!==Number(melhorRanking.posFim))textos.push(`<li>Maior melhora de posição: <strong>Grupo ${String(melhorRanking.grupo).padStart(2,'0')}</strong> (${melhorRanking.posIni}º para ${melhorRanking.posFim}º).</li>`);
+    if(maiorRecuo&&Number(maiorRecuo.idxFim)-Number(maiorRecuo.idxIni)<-0.01)textos.push(`<li>Maior recuo no índice: <strong>Grupo ${String(maiorRecuo.grupo).padStart(2,'0')}</strong> (${delta(maiorRecuo.idxIni,maiorRecuo.idxFim)} pontos).</li>`);
+    resultado.innerHTML=`<div class="ranking-table-wrap"><table class="ranking-table" style="min-width:950px"><thead>${cabecalho}</thead><tbody>${corpo}</tbody></table></div><div class="comparacao-insights"><strong>Leitura da comparação</strong><ul>${textos.length?textos.join(''):'<li>Não foram identificadas mudanças expressivas entre os grupos neste período.</li>'}</ul></div><p class="evolucao-period-label">Período comparado: concursos ${Math.min(...linhas.map(x=>x.inicio))} a ${Math.max(...linhas.map(x=>x.fim))}. Valores Δ representam a diferença entre a primeira e a última fotografia de cada grupo. Análise descritiva, sem previsão de resultados.</p>`;
     status.textContent=`Comparação concluída: ${linhas.length} grupos, período ${evolucaoPeriodoAtual==='todos'?'completo':'últimos '+evolucaoPeriodoAtual+' concursos'}.`;
   }catch(erro){console.error('Erro ao comparar grupos:',erro);status.className='evolucao-status error';status.textContent=`Não foi possível comparar: ${erro.message}`;}
 }
@@ -967,7 +1023,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape')fecharGrupoModal();
 });
 
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.15.2';inicializarSeletorPeriodo();preencherHistorico();carregarRanking('3077');});
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.16.0';inicializarSeletorPeriodo();preencherHistorico();carregarRanking('3077');});
 </script>
 
 <script>
