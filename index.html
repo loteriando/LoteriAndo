@@ -202,7 +202,7 @@ button{cursor:pointer;}
       <img src="loteriando-icon.png" alt="LoteriAndo">
       <div>
         <div class="top-brand-title">LoteriAndo</div>
-        <div class="top-brand-subtitle">Análise dos 84 grupos</div><div id="appVersion" class="app-version">v13.14.1</div>
+        <div class="top-brand-subtitle">Análise dos 84 grupos</div><div id="appVersion" class="app-version">v13.14.2</div>
       </div>
     </div>
   </div>
@@ -394,12 +394,17 @@ button{cursor:pointer;}
       </div>
       <div class="admin-card">
         <h3>Novo concurso</h3>
-        <p class="admin-muted">Informe o número do concurso e as seis dezenas. A data de registro será preenchida automaticamente pelo sistema. Os 84 grupos serão calculados e as quadras, quinas e senas serão registradas.</p>
+        <p class="admin-muted">Informe o número do concurso, a data oficial do sorteio e as seis dezenas. O sistema calculará os 84 grupos, registrará os eventos e gerará automaticamente as 84 fotografias do ranking.</p>
         <form id="adminContestForm" class="admin-form">
-          <div>
-            <label for="adminContestNumber">Número do concurso</label>
-            <input id="adminContestNumber" type="number" min="1" step="1" required>
-            <small class="admin-muted">Data de controle: preenchimento automático.</small>
+          <div class="admin-fields-two">
+            <div>
+              <label for="adminContestNumber">Número do concurso</label>
+              <input id="adminContestNumber" type="number" min="1" step="1" required>
+            </div>
+            <div>
+              <label for="adminContestDate">Data do sorteio</label>
+              <input id="adminContestDate" type="date" required>
+            </div>
           </div>
           <label>Dezenas sorteadas</label>
           <div class="admin-number-grid">
@@ -747,7 +752,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape')fecharGrupoModal();
 });
 
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.14.1';preencherHistorico();carregarRanking('3076');});
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.14.2';preencherHistorico();carregarRanking('3076');});
 </script>
 
 <script>
@@ -1013,8 +1018,11 @@ async function adminConsultarPrevia(){
   if(!adminAccessToken){adminMensagem('adminPreviewStatus','Faça login novamente.','error');return;}
   const btn=document.getElementById('adminPreviewButton');
   const dezenas=Array.from(document.querySelectorAll('.admin-dozen')).map(x=>Number(x.value));
+  const data=document.getElementById('adminContestDate').value;
+  const numero=document.getElementById('adminContestNumber').value;
   const box=document.getElementById('adminPreviewResult');
   box.hidden=true;
+  if(!numero || !data){adminMensagem('adminPreviewStatus','Informe o número e a data oficial do concurso antes de consultar a prévia.','error');return;}
   if(dezenas.length!==6||dezenas.some(n=>!Number.isInteger(n)||n<1||n>60)||new Set(dezenas).size!==6){
     adminMensagem('adminPreviewStatus','Informe seis dezenas diferentes, de 01 a 60, para consultar a prévia.','error');return;
   }
@@ -1070,7 +1078,7 @@ async function adminConsultarPrevia(){
       tr.append(tdGrupo,tdAcertos,tdResultado);tbody.appendChild(tr);
     }
     document.getElementById('adminPreviewSummary').textContent=`Prévia calculada: ${linhas.length} grupos | ${contagem[4]} quadras | ${contagem[5]} quinas | ${contagem[6]} senas. Dezenas: ${dezenas.map(n=>String(n).padStart(2,'0')).join(' – ')}.`;
-    window.adminPreviewChave = `${document.getElementById('adminContestNumber').value}|${[...dezenas].sort((a,b)=>a-b).join(',')}`;
+    window.adminPreviewChave = `${numero}|${data}|${[...dezenas].sort((a,b)=>a-b).join(',')}`;
     box.hidden=false;
     adminMensagem('adminPreviewStatus','Prévia concluída. Nenhum dado foi gravado.','ok');
   }catch(err){
@@ -1118,21 +1126,22 @@ async function adminProcessarConcurso(event){
   if(!adminAccessToken){adminMensagem('adminProcessStatus','Faça login novamente.','error');return;}
   const btn=document.getElementById('adminProcessButton');
   const numero=Number(document.getElementById('adminContestNumber').value);
-  const agora=new Date();
-  const data=[agora.getFullYear(),String(agora.getMonth()+1).padStart(2,'0'),String(agora.getDate()).padStart(2,'0')].join('-');
+  const data=document.getElementById('adminContestDate').value;
   const dezenas=Array.from(document.querySelectorAll('.admin-dozen')).map(x=>Number(x.value));
   const resultado=document.getElementById('adminProcessResult');
   resultado.hidden=true;
   if(!Number.isInteger(numero)||numero<1){adminMensagem('adminProcessStatus','Número do concurso inválido.','error');return;}
+  if(!data){adminMensagem('adminProcessStatus','Informe a data oficial do sorteio.','error');return;}
   if(dezenas.length!==6||dezenas.some(n=>!Number.isInteger(n)||n<1||n>60)||new Set(dezenas).size!==6){
     adminMensagem('adminProcessStatus','Informe seis dezenas diferentes, de 01 a 60.','error');return;
   }
-  const chaveAtual = `${document.getElementById('adminContestNumber').value}|${[...dezenas].sort((a,b)=>a-b).join(',')}`;
+  const chaveAtual = `${document.getElementById('adminContestNumber').value}|${data}|${[...dezenas].sort((a,b)=>a-b).join(',')}`;
   if(window.adminPreviewChave !== chaveAtual){
     adminMensagem('adminProcessStatus','Faça uma nova prévia para este número de concurso e estas seis dezenas antes de processar.','error');
     return;
   }
-  const confirmar = await adminConfirmarProcessamento(`Concurso: ${numero}\nDezenas: ${dezenas.map(n=>String(n).padStart(2,'0')).join(' – ')}\n\nSerão gravados o concurso, os resultados dos 84 grupos, os eventos de quadra/quina/sena e a atualização do último concurso.\n\nEsta operação não gera snapshot e não pode ser desfeita pela tela. Deseja continuar?`);
+  const dataExibicao=data.split('-').reverse().join('/');
+  const confirmar = await adminConfirmarProcessamento(`Concurso: ${numero}\nData do sorteio: ${dataExibicao}\nDezenas: ${dezenas.map(n=>String(n).padStart(2,'0')).join(' – ')}\n\nSerão gravados o concurso, os resultados dos 84 grupos, os eventos de quadra/quina/sena e as 84 fotografias do ranking.\n\nEsta operação grava os dados no banco e não pode ser desfeita pela tela. Deseja continuar?`);
   if(!confirmar) return;
   btn.disabled=true;
   adminMensagem('adminProcessStatus','Enviando para validação e processamento...');
@@ -1140,7 +1149,7 @@ async function adminProcessarConcurso(event){
     const retorno=await adminFetch('/rest/v1/rpc/processar_novo_concurso',{
       method:'POST',body:JSON.stringify({p_numero:numero,p_data:data,p_dezenas:dezenas})
     });
-    resultado.textContent=`Concurso ${retorno.concurso} processado. ${retorno.grupos_inseridos} grupos registrados e ${retorno.eventos_inseridos} eventos (quadras, quinas e senas). O ranking fotográfico ainda não foi gerado.`;
+    resultado.textContent=`Concurso ${retorno.concurso} processado. ${retorno.grupos_inseridos} grupos registrados, ${retorno.eventos_inseridos} eventos (quadras, quinas e senas) e ${retorno.snapshots_inseridos} fotografias do ranking geradas.`;
     resultado.hidden=false;
     adminMensagem('adminProcessStatus','Processamento concluído.','ok');
     document.getElementById('adminContestForm').reset();

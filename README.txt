@@ -1,3 +1,5 @@
+LoteriAndo — versão 13.14.2
+
 # LoteriAndo — FASE 4
 
 Aplicativo Web/PWA para consulta local de matrizes V-K-T-M.
