@@ -2,7 +2,7 @@
    Rede primeiro para que a versão publicada seja verificada ao abrir o app.
    O cache é usado como alternativa quando o aparelho estiver offline.
 */
-const CACHE_NAME = 'loteriando-v13.15.1';
+const CACHE_NAME = 'loteriando-v13.15.2';
 const APP_SHELL = [
   './',
   './index.html',
