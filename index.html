@@ -203,11 +203,24 @@ button{cursor:pointer;}
 .evolucao-kpi .k{font-size:10px;color:#6b8499;text-transform:uppercase}
 .evolucao-kpi .v{font-size:18px;font-weight:800;color:#0b5cab;margin-top:4px}
 .evolucao-chart-card{background:#fff;border:1px solid #dceeff;border-radius:12px;padding:12px;margin-top:12px}
-.evolucao-chart-title{font-size:13px;font-weight:800;color:#315c7d;margin-bottom:5px}
-.evolucao-chart{width:100%;height:auto;display:block;overflow:visible}
-.evolucao-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#55718a;margin-top:7px}
-.evolucao-legend span{display:inline-flex;align-items:center;gap:5px}
-.evolucao-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.evolucao-chart-title{font-size:13px;font-weight:800;color:#315c7d;margin-bottom:9px}
+.evolucao-period-control{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#315c7d}
+.evolucao-period-control select{border:1px solid #c8dbea;border-radius:8px;background:#fff;color:#174f80;padding:8px 10px;font-size:12px;max-width:190px}
+.evolucao-period-label{font-size:11px;color:#6b8499;margin:2px 0 8px}
+.evolucao-comparison{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;color:#315c7d}
+.evolucao-comparison .period-value{background:#f4f8fc;border-radius:9px;padding:10px;text-align:center}
+.evolucao-comparison .period-value strong{display:block;font-size:18px;color:#0b5cab;margin-top:3px}
+.evolucao-comparison .period-arrow{font-size:18px;color:#7892a8}
+.evolucao-change{font-size:12px;font-weight:800;text-align:center;margin-top:8px}
+.evolucao-change.up{color:#16804a}.evolucao-change.down{color:#b42318}.evolucao-change.neutral{color:#647b8d}
+.evolucao-components{display:grid;gap:13px}
+.evolucao-component{display:grid;gap:5px}
+.evolucao-component-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#315c7d}
+.evolucao-component-head strong{font-size:14px;color:#0b5cab}
+.evolucao-bar{height:10px;border-radius:99px;background:#eaf0f5;overflow:hidden}
+.evolucao-bar-fill{height:100%;border-radius:99px;background:#2784c7}
+.evolucao-component-foot{font-size:11px;color:#71869a}
+@media(max-width:500px){.evolucao-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.evolucao-box{padding:11px}.evolucao-head{align-items:flex-start}.evolucao-period-control{width:100%;justify-content:space-between}.evolucao-period-control select{flex:1;max-width:none}.evolucao-comparison .period-value{padding:8px 4px}.evolucao-comparison .period-value strong{font-size:16px}}
 @media(max-width:500px){.evolucao-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.evolucao-box{padding:11px}}
 
 </style>
@@ -313,22 +326,30 @@ button{cursor:pointer;}
     <section class="evolucao-box" aria-label="Evolução histórica do grupo">
       <div class="evolucao-head">
         <h4 class="evolucao-title">Evolução histórica</h4>
-        <span id="evolucaoPeriodo" class="ranking-modal-pos">Concursos 1 a 3077</span>
+        <label class="evolucao-period-control" for="seletorPeriodoEvolucao">Período
+          <select id="seletorPeriodoEvolucao" onchange="alterarPeriodoEvolucao(this.value)">
+            <option value="10">Últimos 10 concursos</option>
+            <option value="25">Últimos 25 concursos</option>
+            <option value="50">Últimos 50 concursos</option>
+            <option value="100">Últimos 100 concursos</option>
+            <option value="todos">Todo o histórico</option>
+          </select>
+        </label>
       </div>
+      <div id="evolucaoPeriodo" class="evolucao-period-label"></div>
       <div id="evolucaoStatus" class="evolucao-status">Carregando histórico do grupo...</div>
       <div id="evolucaoResumo" class="evolucao-summary" style="display:none"></div>
       <div class="evolucao-chart-card">
-        <div class="evolucao-chart-title">Posição no ranking (quanto menor, melhor)</div>
-        <div id="graficoPosicao"></div>
+        <div class="evolucao-chart-title">Posição no ranking</div>
+        <div id="evolucaoPosicaoTexto" class="evolucao-comparison"></div>
       </div>
       <div class="evolucao-chart-card">
         <div class="evolucao-chart-title">Índice LoteriAndo</div>
-        <div id="graficoIndice"></div>
+        <div id="evolucaoIndiceTexto" class="evolucao-comparison"></div>
       </div>
       <div class="evolucao-chart-card">
         <div class="evolucao-chart-title">Componentes do índice</div>
-        <div id="graficoComponentes"></div>
-        <div class="evolucao-legend" id="legendaComponentes"></div>
+        <div id="graficoComponentes" class="evolucao-components"></div>
       </div>
     </section>
 
@@ -785,30 +806,76 @@ function selecionarGrupo(index){
   carregarEvolucaoGrupo(Number(item.numero_grupo));
 }
 
-const EVOLUCAO_CORES={atraso:'#0b5cab',frequencia:'#16a085',recencia:'#e67e22',tendencia:'#8e44ad',consistencia:'#c0392b'};
+const EVOLUCAO_COMPONENTES=[
+  ['score_atraso','Atraso'],['score_frequencia','Frequência'],['score_recencia','Recência'],
+  ['score_tendencia','Tendência'],['score_consistencia','Consistência']
+];
+const EVOLUCAO_PERIODO_KEY='loteriando_evolucao_periodo';
 let evolucaoGrupoAtual=0;
+let evolucaoPeriodoAtual=localStorage.getItem(EVOLUCAO_PERIODO_KEY)||'100';
+if(!['10','25','50','100','todos'].includes(evolucaoPeriodoAtual))evolucaoPeriodoAtual='100';
+
+function inicializarSeletorPeriodo(){
+  const seletor=document.getElementById('seletorPeriodoEvolucao');
+  if(seletor)seletor.value=evolucaoPeriodoAtual;
+}
+
+function alterarPeriodoEvolucao(valor){
+  if(!['10','25','50','100','todos'].includes(String(valor)))return;
+  evolucaoPeriodoAtual=String(valor);
+  localStorage.setItem(EVOLUCAO_PERIODO_KEY,evolucaoPeriodoAtual);
+  if(evolucaoGrupoAtual)carregarEvolucaoGrupo(evolucaoGrupoAtual);
+}
+
+function variacaoPeriodo(inicial,final,menorMelhor=false){
+  if(inicial===null||inicial===undefined||final===null||final===undefined||!Number.isFinite(Number(inicial))||!Number.isFinite(Number(final)))return {texto:'Sem dados suficientes para comparar',classe:'neutral'};
+  const d=Number(final)-Number(inicial);
+  const melhor=menorMelhor?-d:d;
+  if(Math.abs(d)<0.005)return {texto:'Sem alteração no período',classe:'neutral'};
+  return {texto:`${d>0?'+':''}${formatarNumero(d)} ${melhor>0?'— evolução favorável': '— evolução desfavorável'}`,classe:melhor>0?'up':'down'};
+}
+
+function renderizarComparacao(containerId,titulo,inicial,final,menorMelhor=false){
+  const el=document.getElementById(containerId);
+  const variacao=variacaoPeriodo(inicial,final,menorMelhor);
+  el.innerHTML=`<div class="period-value"><span>Início do período</span><strong>${inicial==null?'—':formatarNumero(inicial)}</strong></div><div class="period-arrow">→</div><div class="period-value"><span>Final do período</span><strong>${final==null?'—':formatarNumero(final)}</strong></div><div class="evolucao-change ${variacao.classe}" style="grid-column:1/-1">${variacao.texto}</div>`;
+}
+
+function renderizarComponentes(primeiro,ultimo){
+  const container=document.getElementById('graficoComponentes');
+  container.innerHTML=EVOLUCAO_COMPONENTES.map(([campo,nome])=>{
+    const a=primeiro[campo],b=ultimo[campo];
+    const valido=b!==null&&b!==undefined&&Number.isFinite(Number(b));
+    const valor=valido?Math.max(0,Math.min(100,Number(b))):0;
+    const variacao=variacaoPeriodo(a,b,false);
+    const diferenca=(a==null||b==null)?'':`Variação no período: ${Number(b)-Number(a)>0?'+':''}${formatarNumero(Number(b)-Number(a))} pontos.`;
+    return `<div class="evolucao-component"><div class="evolucao-component-head"><span>${nome}</span><strong>${valido?formatarNumero(b):'Sem dados'}/100</strong></div><div class="evolucao-bar"><div class="evolucao-bar-fill" style="width:${valor}%"></div></div><div class="evolucao-component-foot">${diferenca||'Não há dados suficientes para comparar este componente.'}</div></div>`;
+  }).join('');
+}
 
 async function carregarEvolucaoGrupo(numeroGrupo){
   const status=document.getElementById('evolucaoStatus');
   const resumo=document.getElementById('evolucaoResumo');
-  ['graficoPosicao','graficoIndice','graficoComponentes'].forEach(id=>document.getElementById(id).innerHTML='');
+  ['evolucaoPosicaoTexto','evolucaoIndiceTexto','graficoComponentes'].forEach(id=>document.getElementById(id).innerHTML='');
   resumo.style.display='none';
   status.className='evolucao-status';
   status.textContent=`Consultando histórico do Grupo ${String(numeroGrupo).padStart(2,'0')}...`;
   evolucaoGrupoAtual=numeroGrupo;
+  inicializarSeletorPeriodo();
   try{
     const campos='concurso_referencia,posicao_ranking,score_atraso,score_frequencia,score_recencia,score_tendencia,score_consistencia,indice_loteriando';
     const todos=[];
     const tamanho=1000;
-    for(let inicio=0;inicio<TOTAL_CONCURSOS;inicio+=tamanho){
+    const limite=evolucaoPeriodoAtual==='todos'?TOTAL_CONCURSOS:Number(evolucaoPeriodoAtual);
+    for(let inicio=0;inicio<limite;inicio+=tamanho){
       const params=new URLSearchParams({
         numero_grupo:`eq.${numeroGrupo}`,
         select:campos,
-        order:'concurso_referencia.asc',
+        order:'concurso_referencia.desc',
         apikey:LOTERIANDO_PUBLISHABLE_KEY
       });
       const url=`${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
-      const fim=Math.min(inicio+tamanho-1,TOTAL_CONCURSOS-1);
+      const fim=Math.min(inicio+tamanho-1,limite-1);
       const resposta=await fetch(url,{headers:{'apikey':LOTERIANDO_PUBLISHABLE_KEY,'Accept':'application/json','Range':`${inicio}-${fim}`,'Range-Unit':'items'}});
       const texto=await resposta.text();
       let dados;try{dados=JSON.parse(texto);}catch(_){throw new Error(texto||`HTTP ${resposta.status}`);}
@@ -819,60 +886,25 @@ async function carregarEvolucaoGrupo(numeroGrupo){
     }
     if(evolucaoGrupoAtual!==numeroGrupo)return;
     if(!todos.length){status.textContent='Nenhuma fotografia histórica encontrada para este grupo.';return;}
+    todos.sort((a,b)=>Number(a.concurso_referencia)-Number(b.concurso_referencia));
     const primeiro=todos[0],ultimo=todos[todos.length-1];
     const delta=(a,b)=>a==null||b==null?'—':`${Number(b)-Number(a)>0?'+':''}${formatarNumero(Number(b)-Number(a))}`;
     resumo.innerHTML=[
-      ['Fotografias',todos.length.toLocaleString('pt-BR')],
-      ['Posição inicial → atual',`${primeiro.posicao_ranking??'—'} → ${ultimo.posicao_ranking??'—'}`],
-      ['Variação do índice',delta(primeiro.indice_loteriando,ultimo.indice_loteriando)]
+      ['Fotografias no período',todos.length.toLocaleString('pt-BR')],
+      ['Posição atual',ultimo.posicao_ranking??'—'],
+      ['Índice atual',formatarNumero(ultimo.indice_loteriando)]
     ].map(([k,v])=>`<div class="evolucao-kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
     resumo.style.display='grid';
     document.getElementById('evolucaoPeriodo').textContent=`Concursos ${primeiro.concurso_referencia} a ${ultimo.concurso_referencia}`;
-    document.getElementById('graficoPosicao').innerHTML=desenharGraficoHistorico(todos,'posicao_ranking','#0b5cab',true,'Posição');
-    document.getElementById('graficoIndice').innerHTML=desenharGraficoHistorico(todos,'indice_loteriando','#0b5cab',false,'Índice');
-    const componentes=[['score_atraso','Atraso'],['score_frequencia','Frequência'],['score_recencia','Recência'],['score_tendencia','Tendência'],['score_consistencia','Consistência']];
-    document.getElementById('graficoComponentes').innerHTML=desenharGraficoMultiplas(todos,componentes);
-    document.getElementById('legendaComponentes').innerHTML=componentes.map(([campo,nome])=>`<span><i class="evolucao-dot" style="background:${EVOLUCAO_CORES[campo.replace('score_','')]}"></i>${nome}</span>`).join('');
-    status.textContent=`Histórico carregado: ${todos.length.toLocaleString('pt-BR')} fotografias do Grupo ${String(numeroGrupo).padStart(2,'0')}.`;
+    renderizarComparacao('evolucaoPosicaoTexto','Posição',primeiro.posicao_ranking,ultimo.posicao_ranking,true);
+    renderizarComparacao('evolucaoIndiceTexto','Índice',primeiro.indice_loteriando,ultimo.indice_loteriando,false);
+    renderizarComponentes(primeiro,ultimo);
+    status.textContent=`Histórico carregado: ${todos.length.toLocaleString('pt-BR')} fotografias do Grupo ${String(numeroGrupo).padStart(2,'0')}. O período selecionado será mantido ao consultar outros grupos.`;
   }catch(erro){
     console.error('Erro ao carregar evolução histórica:',erro);
     status.className='evolucao-status error';
     status.textContent=`Não foi possível carregar a evolução: ${erro.message}`;
   }
-}
-
-function desenharGraficoHistorico(dados,campo,cor,inverter,titulo){
-  const validos=dados.filter(d=>d[campo]!==null&&d[campo]!==undefined&&Number.isFinite(Number(d[campo])));
-  if(validos.length<2)return '<div class="evolucao-status">Dados insuficientes para desenhar o gráfico.</div>';
-  const valores=validos.map(d=>Number(d[campo]));
-  let min=Math.min(...valores),max=Math.max(...valores);
-  if(min===max){min-=1;max+=1;}
-  const w=760,h=210,pl=42,pr=12,pt=12,pb=30;
-  const x=i=>pl+(i/(validos.length-1))*(w-pl-pr);
-  const y=v=>pt+(inverter?(v-min)/(max-min):(max-v)/(max-min))*(h-pt-pb);
-  const pontos=validos.map((d,i)=>`${x(i).toFixed(1)},${y(Number(d[campo])).toFixed(1)}`).join(' ');
-  const grade=[0,.5,1].map(t=>{const yy=pt+t*(h-pt-pb);const vv=inverter?min+t*(max-min):max-t*(max-min);return `<line x1="${pl}" y1="${yy}" x2="${w-pr}" y2="${yy}" stroke="#e8f0f7"/><text x="${pl-7}" y="${yy+4}" text-anchor="end" fill="#71869a" font-size="10">${formatarNumero(vv,0)}</text>`}).join('');
-  const step=Math.max(1,Math.floor((validos.length-1)/4));
-  const labels=[...new Set([0,step,step*2,step*3,validos.length-1])].map(i=>`<text x="${x(i)}" y="${h-7}" text-anchor="middle" fill="#71869a" font-size="10">${validos[i].concurso_referencia}</text>`).join('');
-  const markers=validos.length<=80?validos.map((d,i)=>`<circle cx="${x(i)}" cy="${y(Number(d[campo]))}" r="2.2" fill="${cor}"><title>Concurso ${d.concurso_referencia}: ${formatarNumero(d[campo])}</title></circle>`).join(''):'';
-  return `<svg class="evolucao-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${titulo} ao longo dos concursos">${grade}<polyline points="${pontos}" fill="none" stroke="${cor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${markers}${labels}</svg>`;
-}
-
-function desenharGraficoMultiplas(dados,series){
-  const w=760,h=230,pl=42,pr=12,pt=12,pb=30;
-  const x=i=>pl+(i/(Math.max(1,dados.length-1)))*(w-pl-pr);
-  const y=v=>pt+(100-Math.max(0,Math.min(100,v)))/100*(h-pt-pb);
-  const grade=[0,25,50,75,100].map(v=>`<line x1="${pl}" y1="${y(v)}" x2="${w-pr}" y2="${y(v)}" stroke="#e8f0f7"/><text x="${pl-7}" y="${y(v)+4}" text-anchor="end" fill="#71869a" font-size="10">${v}</text>`).join('');
-  const linhas=series.map(([campo])=>{
-    const validos=dados.map((d,i)=>({d,i})).filter(o=>o.d[campo]!==null&&o.d[campo]!==undefined&&Number.isFinite(Number(o.d[campo])));
-    if(validos.length<2)return '';
-    const pontos=validos.map(o=>`${x(o.i).toFixed(1)},${y(Number(o.d[campo])).toFixed(1)}`).join(' ');
-    const cor=EVOLUCAO_CORES[campo.replace('score_','')];
-    return `<polyline points="${pontos}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  }).join('');
-  const step=Math.max(1,Math.floor((dados.length-1)/4));
-  const labels=[...new Set([0,step,step*2,step*3,dados.length-1])].filter(i=>dados[i]).map(i=>`<text x="${x(i)}" y="${h-7}" text-anchor="middle" fill="#71869a" font-size="10">${dados[i].concurso_referencia}</text>`).join('');
-  return `<svg class="evolucao-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Componentes do índice ao longo dos concursos">${grade}${linhas}${labels}</svg>`;
 }
 
 function fecharGrupoModal(){
@@ -884,7 +916,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape')fecharGrupoModal();
 });
 
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.15.0';preencherHistorico();carregarRanking('3077');});
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.15.1';inicializarSeletorPeriodo();preencherHistorico();carregarRanking('3077');});
 </script>
 
 <script>
