@@ -191,6 +191,25 @@ button{cursor:pointer;}
 .admin-confirm-modal{display:none;position:fixed;inset:0;z-index:1300;background:rgba(6,35,60,.62);padding:18px;align-items:center;justify-content:center}.admin-confirm-modal.active{display:flex}.admin-confirm-box{width:min(520px,100%);max-height:calc(100vh - 36px);overflow:auto;margin:auto;background:#fff;border:1px solid #cfe2f3;border-radius:18px;padding:22px;box-shadow:0 20px 65px rgba(0,0,0,.32);text-align:left}.admin-confirm-title{margin:0 0 14px;color:#0b5cab;font-size:21px}.admin-confirm-text{white-space:pre-line;color:#31485b;font-size:14px;line-height:1.65}.admin-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}.admin-confirm-actions button{min-width:112px;padding:11px 16px;border-radius:10px;font-weight:800;cursor:pointer}.admin-confirm-cancel{border:1px solid #cfe2f3;background:#f4f9ff;color:#174f80}.admin-confirm-ok{border:0;background:#0b5cab;color:#fff}
 
 
+
+/* ===== FASE 13.15 — EVOLUÇÃO HISTÓRICA ===== */
+.evolucao-box{margin-top:18px;padding:16px;border:1px solid #cfe2f3;border-radius:14px;background:#f8fbff}
+.evolucao-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.evolucao-title{margin:0;color:#0b5cab;font-size:16px}
+.evolucao-status{font-size:12px;color:#55718a;min-height:20px;margin:7px 0}
+.evolucao-status.error{color:#b42318;font-weight:700}
+.evolucao-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.evolucao-kpi{background:#fff;border:1px solid #dceeff;border-radius:10px;padding:10px;text-align:center}
+.evolucao-kpi .k{font-size:10px;color:#6b8499;text-transform:uppercase}
+.evolucao-kpi .v{font-size:18px;font-weight:800;color:#0b5cab;margin-top:4px}
+.evolucao-chart-card{background:#fff;border:1px solid #dceeff;border-radius:12px;padding:12px;margin-top:12px}
+.evolucao-chart-title{font-size:13px;font-weight:800;color:#315c7d;margin-bottom:5px}
+.evolucao-chart{width:100%;height:auto;display:block;overflow:visible}
+.evolucao-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#55718a;margin-top:7px}
+.evolucao-legend span{display:inline-flex;align-items:center;gap:5px}
+.evolucao-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+@media(max-width:500px){.evolucao-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.evolucao-box{padding:11px}}
+
 </style>
 </head>
 <body>
@@ -290,6 +309,28 @@ button{cursor:pointer;}
         <div class="modal-card"><div class="label">Score consistência</div><div id="gdScoreConsistencia" class="value">—</div></div>
       </div>
     </div>
+
+    <section class="evolucao-box" aria-label="Evolução histórica do grupo">
+      <div class="evolucao-head">
+        <h4 class="evolucao-title">Evolução histórica</h4>
+        <span id="evolucaoPeriodo" class="ranking-modal-pos">Concursos 1 a 3077</span>
+      </div>
+      <div id="evolucaoStatus" class="evolucao-status">Carregando histórico do grupo...</div>
+      <div id="evolucaoResumo" class="evolucao-summary" style="display:none"></div>
+      <div class="evolucao-chart-card">
+        <div class="evolucao-chart-title">Posição no ranking (quanto menor, melhor)</div>
+        <div id="graficoPosicao"></div>
+      </div>
+      <div class="evolucao-chart-card">
+        <div class="evolucao-chart-title">Índice LoteriAndo</div>
+        <div id="graficoIndice"></div>
+      </div>
+      <div class="evolucao-chart-card">
+        <div class="evolucao-chart-title">Componentes do índice</div>
+        <div id="graficoComponentes"></div>
+        <div class="evolucao-legend" id="legendaComponentes"></div>
+      </div>
+    </section>
 
     <button type="button" class="modal-return" onclick="fecharGrupoModal()">← RETORNAR AO RANKING</button>
   </div>
@@ -741,6 +782,97 @@ function selecionarGrupo(index){
 
   document.getElementById('grupoModal').classList.add('active');
   document.body.style.overflow='hidden';
+  carregarEvolucaoGrupo(Number(item.numero_grupo));
+}
+
+const EVOLUCAO_CORES={atraso:'#0b5cab',frequencia:'#16a085',recencia:'#e67e22',tendencia:'#8e44ad',consistencia:'#c0392b'};
+let evolucaoGrupoAtual=0;
+
+async function carregarEvolucaoGrupo(numeroGrupo){
+  const status=document.getElementById('evolucaoStatus');
+  const resumo=document.getElementById('evolucaoResumo');
+  ['graficoPosicao','graficoIndice','graficoComponentes'].forEach(id=>document.getElementById(id).innerHTML='');
+  resumo.style.display='none';
+  status.className='evolucao-status';
+  status.textContent=`Consultando histórico do Grupo ${String(numeroGrupo).padStart(2,'0')}...`;
+  evolucaoGrupoAtual=numeroGrupo;
+  try{
+    const campos='concurso_referencia,posicao_ranking,score_atraso,score_frequencia,score_recencia,score_tendencia,score_consistencia,indice_loteriando';
+    const todos=[];
+    const tamanho=1000;
+    for(let inicio=0;inicio<TOTAL_CONCURSOS;inicio+=tamanho){
+      const params=new URLSearchParams({
+        numero_grupo:`eq.${numeroGrupo}`,
+        select:campos,
+        order:'concurso_referencia.asc',
+        apikey:LOTERIANDO_PUBLISHABLE_KEY
+      });
+      const url=`${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
+      const fim=Math.min(inicio+tamanho-1,TOTAL_CONCURSOS-1);
+      const resposta=await fetch(url,{headers:{'apikey':LOTERIANDO_PUBLISHABLE_KEY,'Accept':'application/json','Range':`${inicio}-${fim}`,'Range-Unit':'items'}});
+      const texto=await resposta.text();
+      let dados;try{dados=JSON.parse(texto);}catch(_){throw new Error(texto||`HTTP ${resposta.status}`);}
+      if(!resposta.ok)throw new Error(dados?.message||`HTTP ${resposta.status}`);
+      if(!Array.isArray(dados))throw new Error('Resposta inválida ao consultar o histórico.');
+      todos.push(...dados);
+      if(dados.length<tamanho)break;
+    }
+    if(evolucaoGrupoAtual!==numeroGrupo)return;
+    if(!todos.length){status.textContent='Nenhuma fotografia histórica encontrada para este grupo.';return;}
+    const primeiro=todos[0],ultimo=todos[todos.length-1];
+    const delta=(a,b)=>a==null||b==null?'—':`${Number(b)-Number(a)>0?'+':''}${formatarNumero(Number(b)-Number(a))}`;
+    resumo.innerHTML=[
+      ['Fotografias',todos.length.toLocaleString('pt-BR')],
+      ['Posição inicial → atual',`${primeiro.posicao_ranking??'—'} → ${ultimo.posicao_ranking??'—'}`],
+      ['Variação do índice',delta(primeiro.indice_loteriando,ultimo.indice_loteriando)]
+    ].map(([k,v])=>`<div class="evolucao-kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+    resumo.style.display='grid';
+    document.getElementById('evolucaoPeriodo').textContent=`Concursos ${primeiro.concurso_referencia} a ${ultimo.concurso_referencia}`;
+    document.getElementById('graficoPosicao').innerHTML=desenharGraficoHistorico(todos,'posicao_ranking','#0b5cab',true,'Posição');
+    document.getElementById('graficoIndice').innerHTML=desenharGraficoHistorico(todos,'indice_loteriando','#0b5cab',false,'Índice');
+    const componentes=[['score_atraso','Atraso'],['score_frequencia','Frequência'],['score_recencia','Recência'],['score_tendencia','Tendência'],['score_consistencia','Consistência']];
+    document.getElementById('graficoComponentes').innerHTML=desenharGraficoMultiplas(todos,componentes);
+    document.getElementById('legendaComponentes').innerHTML=componentes.map(([campo,nome])=>`<span><i class="evolucao-dot" style="background:${EVOLUCAO_CORES[campo.replace('score_','')]}"></i>${nome}</span>`).join('');
+    status.textContent=`Histórico carregado: ${todos.length.toLocaleString('pt-BR')} fotografias do Grupo ${String(numeroGrupo).padStart(2,'0')}.`;
+  }catch(erro){
+    console.error('Erro ao carregar evolução histórica:',erro);
+    status.className='evolucao-status error';
+    status.textContent=`Não foi possível carregar a evolução: ${erro.message}`;
+  }
+}
+
+function desenharGraficoHistorico(dados,campo,cor,inverter,titulo){
+  const validos=dados.filter(d=>d[campo]!==null&&d[campo]!==undefined&&Number.isFinite(Number(d[campo])));
+  if(validos.length<2)return '<div class="evolucao-status">Dados insuficientes para desenhar o gráfico.</div>';
+  const valores=validos.map(d=>Number(d[campo]));
+  let min=Math.min(...valores),max=Math.max(...valores);
+  if(min===max){min-=1;max+=1;}
+  const w=760,h=210,pl=42,pr=12,pt=12,pb=30;
+  const x=i=>pl+(i/(validos.length-1))*(w-pl-pr);
+  const y=v=>pt+(inverter?(v-min)/(max-min):(max-v)/(max-min))*(h-pt-pb);
+  const pontos=validos.map((d,i)=>`${x(i).toFixed(1)},${y(Number(d[campo])).toFixed(1)}`).join(' ');
+  const grade=[0,.5,1].map(t=>{const yy=pt+t*(h-pt-pb);const vv=inverter?min+t*(max-min):max-t*(max-min);return `<line x1="${pl}" y1="${yy}" x2="${w-pr}" y2="${yy}" stroke="#e8f0f7"/><text x="${pl-7}" y="${yy+4}" text-anchor="end" fill="#71869a" font-size="10">${formatarNumero(vv,0)}</text>`}).join('');
+  const step=Math.max(1,Math.floor((validos.length-1)/4));
+  const labels=[...new Set([0,step,step*2,step*3,validos.length-1])].map(i=>`<text x="${x(i)}" y="${h-7}" text-anchor="middle" fill="#71869a" font-size="10">${validos[i].concurso_referencia}</text>`).join('');
+  const markers=validos.length<=80?validos.map((d,i)=>`<circle cx="${x(i)}" cy="${y(Number(d[campo]))}" r="2.2" fill="${cor}"><title>Concurso ${d.concurso_referencia}: ${formatarNumero(d[campo])}</title></circle>`).join(''):'';
+  return `<svg class="evolucao-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${titulo} ao longo dos concursos">${grade}<polyline points="${pontos}" fill="none" stroke="${cor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${markers}${labels}</svg>`;
+}
+
+function desenharGraficoMultiplas(dados,series){
+  const w=760,h=230,pl=42,pr=12,pt=12,pb=30;
+  const x=i=>pl+(i/(Math.max(1,dados.length-1)))*(w-pl-pr);
+  const y=v=>pt+(100-Math.max(0,Math.min(100,v)))/100*(h-pt-pb);
+  const grade=[0,25,50,75,100].map(v=>`<line x1="${pl}" y1="${y(v)}" x2="${w-pr}" y2="${y(v)}" stroke="#e8f0f7"/><text x="${pl-7}" y="${y(v)+4}" text-anchor="end" fill="#71869a" font-size="10">${v}</text>`).join('');
+  const linhas=series.map(([campo])=>{
+    const validos=dados.map((d,i)=>({d,i})).filter(o=>o.d[campo]!==null&&o.d[campo]!==undefined&&Number.isFinite(Number(o.d[campo])));
+    if(validos.length<2)return '';
+    const pontos=validos.map(o=>`${x(o.i).toFixed(1)},${y(Number(o.d[campo])).toFixed(1)}`).join(' ');
+    const cor=EVOLUCAO_CORES[campo.replace('score_','')];
+    return `<polyline points="${pontos}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }).join('');
+  const step=Math.max(1,Math.floor((dados.length-1)/4));
+  const labels=[...new Set([0,step,step*2,step*3,dados.length-1])].filter(i=>dados[i]).map(i=>`<text x="${x(i)}" y="${h-7}" text-anchor="middle" fill="#71869a" font-size="10">${dados[i].concurso_referencia}</text>`).join('');
+  return `<svg class="evolucao-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Componentes do índice ao longo dos concursos">${grade}${linhas}${labels}</svg>`;
 }
 
 function fecharGrupoModal(){
@@ -752,7 +884,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape')fecharGrupoModal();
 });
 
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.14.3';preencherHistorico();carregarRanking('3077');});
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.15.0';preencherHistorico();carregarRanking('3077');});
 </script>
 
 <script>
