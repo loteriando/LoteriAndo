@@ -165,6 +165,10 @@ button{cursor:pointer;}
 .admin-form input{width:100%;height:44px;border:1px solid #bcd8ee;border-radius:10px;background:#fff;padding:0 12px;color:#12304a;outline:none;}
 .admin-form input:focus{border-color:#1685d8;box-shadow:0 0 0 3px rgba(22,133,216,.12);}
 .admin-primary,.admin-secondary{height:44px;border:0;border-radius:10px;padding:0 18px;font-weight:700;}
+.admin-danger{height:44px;border:0;border-radius:10px;padding:0 18px;font-weight:800;background:#b42318;color:#fff;cursor:pointer;}
+.admin-danger:disabled{opacity:.6;cursor:wait;}
+.admin-delete-note{background:#fff5f4;border:1px solid #f2c9c5;color:#7a271a;border-radius:10px;padding:12px;font-size:12px;line-height:1.5;margin:10px 0;}
+.admin-last-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px;}
 .admin-primary{background:#0b65ad;color:#fff;margin-top:10px;}
 .admin-primary:disabled{opacity:.6;cursor:wait;}
 .admin-secondary{background:#eaf4ff;color:#15598f;border:1px solid #cfe2f3;}
@@ -518,6 +522,19 @@ button{cursor:pointer;}
         </div>
         <div id="adminProcessStatus" class="admin-status" role="status" aria-live="polite"></div>
         <div id="adminProcessResult" class="admin-result" hidden></div>
+      </div>
+
+      <div class="admin-card" id="adminDeleteCard">
+        <h3>Correção do último concurso</h3>
+        <p class="admin-muted">Se o último concurso foi cadastrado com data ou dezenas incorretas, você poderá removê-lo e cadastrá-lo novamente com os dados corrigidos.</p>
+        <div id="adminLastContestInfo" class="admin-result">Consultando o último concurso...</div>
+        <div class="admin-delete-note">A exclusão é definitiva e permite remover somente o último concurso. Serão excluídas as fotografias correspondentes e os registros vinculados de resultados, estatísticas e eventos. Os concursos anteriores serão preservados.</div>
+        <div class="admin-last-row">
+          <button type="button" class="admin-secondary" id="adminRefreshLastButton">Atualizar informação</button>
+          <button type="button" class="admin-danger" id="adminDeleteLastButton">Excluir último concurso</button>
+        </div>
+        <div id="adminDeleteStatus" class="admin-status" role="status" aria-live="polite"></div>
+        <div id="adminDeleteResult" class="admin-result" hidden></div>
       </div>
     </div>
   </div>
@@ -1023,7 +1040,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape')fecharGrupoModal();
 });
 
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.16.0';inicializarSeletorPeriodo();preencherHistorico();carregarRanking('3077');});
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('appVersion').textContent='v13.16.1';inicializarSeletorPeriodo();preencherHistorico();carregarRanking('3077');});
 </script>
 
 <script>
@@ -1251,6 +1268,7 @@ async function adminEntrar(event){
     adminMensagem('adminLoginStatus','');
     document.getElementById('adminPassword').value='';
     adminPrepararNumero();
+    adminCarregarUltimoConcurso();
   }catch(err){
     adminAccessToken=null; adminEmailAtual=null;
     adminMensagem('adminLoginStatus',err.message||'Não foi possível entrar.','error');
@@ -1377,9 +1395,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.getElem
 
 
 let adminConfirmacaoResolver=null;
-function adminConfirmarProcessamento(mensagem){
+function adminConfirmarProcessamento(mensagem, titulo='Confirmar processamento'){
   return new Promise(resolve=>{
     adminConfirmacaoResolver=resolve;
+    document.getElementById('adminConfirmTitle').textContent=titulo;
     document.getElementById('adminConfirmText').textContent=mensagem;
     document.getElementById('adminConfirmModal').classList.add('active');
     document.body.style.overflow='hidden';
@@ -1390,6 +1409,69 @@ function adminFecharConfirmacao(confirmado){
   document.getElementById('adminConfirmModal').classList.remove('active');
   document.body.style.overflow='';
   if(adminConfirmacaoResolver){const resolver=adminConfirmacaoResolver;adminConfirmacaoResolver=null;resolver(!!confirmado);}
+}
+
+async function adminCarregarUltimoConcurso(){
+  const info=document.getElementById('adminLastContestInfo');
+  const botao=document.getElementById('adminDeleteLastButton');
+  if(!adminAccessToken){
+    if(info) info.textContent='Faça login novamente para consultar o último concurso.';
+    if(botao) botao.disabled=true;
+    return;
+  }
+  if(botao) botao.disabled=true;
+  if(info) info.textContent='Consultando o último concurso...';
+  try{
+    const rows=await adminFetch('/rest/v1/concursos?select=numero,data_sorteio&order=numero.desc&limit=1');
+    if(!Array.isArray(rows)||rows.length!==1) throw new Error('Não foi possível identificar o último concurso cadastrado.');
+    const ultimo=Number(rows[0].numero);
+    if(!Number.isInteger(ultimo)||ultimo<1) throw new Error('O número do último concurso retornado é inválido.');
+    const data=rows[0].data_sorteio ? rows[0].data_sorteio.split('-').reverse().join('/') : 'Data não informada';
+    if(info) info.textContent=`Último concurso cadastrado: ${ultimo} • Data: ${data}.`;
+    if(botao){botao.disabled=false;botao.dataset.numero=String(ultimo);}
+  }catch(err){
+    if(info) info.textContent=err.message||'Não foi possível consultar o último concurso.';
+    if(botao) botao.disabled=true;
+    adminMensagem('adminDeleteStatus','A exclusão está bloqueada até que o último concurso seja identificado.','error');
+  }
+}
+
+async function adminExcluirUltimoConcurso(){
+  if(!adminAccessToken){adminMensagem('adminDeleteStatus','Faça login novamente.','error');return;}
+  const btn=document.getElementById('adminDeleteLastButton');
+  const numero=Number(btn?.dataset.numero);
+  if(!Number.isInteger(numero)||numero<1){adminMensagem('adminDeleteStatus','Atualize a informação do último concurso antes de excluir.','error');return;}
+  const confirmar=await adminConfirmarProcessamento(
+    `ATENÇÃO: será excluído o concurso ${numero}.\n\nA operação removerá as 84 fotografias desse concurso e, pelo CASCADE do banco, os resultados, estatísticas e eventos vinculados. O controle do sistema voltará ao concurso anterior.\n\nOs concursos anteriores serão preservados. Depois, você poderá cadastrar novamente o concurso ${numero} com a data e as dezenas corretas.\n\nDeseja realmente excluir?`,
+    'Confirmar exclusão do último concurso'
+  );
+  if(!confirmar) return;
+  btn.disabled=true;
+  adminMensagem('adminDeleteStatus',`Excluindo o concurso ${numero}...`);
+  document.getElementById('adminDeleteResult').hidden=true;
+  try{
+    const retorno=await adminFetch('/rest/v1/rpc/excluir_ultimo_concurso',{
+      method:'POST',body:JSON.stringify({})
+    });
+    if(!retorno||retorno.sucesso!==true||Number(retorno.concurso_excluido)!==numero){
+      throw new Error('O retorno do banco não confirmou a exclusão esperada. Atualize a informação antes de tentar novamente.');
+    }
+    const resultado=document.getElementById('adminDeleteResult');
+    resultado.textContent=`Concurso ${retorno.concurso_excluido} excluído. ${retorno.fotografias_excluidas} fotografias removidas; ${retorno.resultados_grupos_excluidos} resultados de grupos removidos; ${retorno.eventos_excluidos} eventos removidos. O próximo concurso disponível será ${retorno.concurso_anterior ? Number(retorno.concurso_anterior)+1 : 1}.`;
+    resultado.hidden=false;
+    adminMensagem('adminDeleteStatus','Exclusão concluída com sucesso.','ok');
+    document.getElementById('adminContestForm').reset();
+    document.getElementById('adminPreviewResult').hidden=true;
+    document.getElementById('adminProcessResult').hidden=true;
+    window.adminPreviewChave=null;
+    await adminPrepararNumero();
+    await adminCarregarUltimoConcurso();
+  }catch(err){
+    adminMensagem('adminDeleteStatus',err.message||'Não foi possível excluir o último concurso.','error');
+    await adminCarregarUltimoConcurso();
+  }finally{
+    if(btn && btn.dataset.numero) btn.disabled=false;
+  }
 }
 
 async function adminProcessarConcurso(event){
@@ -1436,6 +1518,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('adminLoginForm')?.addEventListener('submit',adminEntrar);
   document.getElementById('adminContestForm')?.addEventListener('submit',adminProcessarConcurso);
   document.getElementById('adminPreviewButton')?.addEventListener('click',adminConsultarPrevia);
+  document.getElementById('adminRefreshLastButton')?.addEventListener('click',adminCarregarUltimoConcurso);
+  document.getElementById('adminDeleteLastButton')?.addEventListener('click',adminExcluirUltimoConcurso);
 });
 
 </script>
