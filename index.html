@@ -596,8 +596,8 @@ document.addEventListener("keydown", e=>{
 
 <script>
 /* ===== SUPABASE / RANKING 13.13.2 ===== */
-const LOTERIANDO_SUPABASE_URL = 'https://dqaaptwiqerlrzpzblhy.supabase.co';
-const LOTERIANDO_PUBLISHABLE_KEY = 'sb_publishable_EvShyIej85L86ydlbpKhBg_AfiLBK9K';
+const LOTERIANDO_SUPABASE_URL = 'https://loteriando.duckdns.org';
+const LOTERIANDO_PUBLISHABLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3OTQ0NjA0LCJleHAiOjE5NTU2MjQ2MDR9.pyCP2LUqXDDuL6Tg8MyS5P8sRNIJS1ovHJ_ntwSfAdA';
 
 function formatarNumero(valor, casas=2){
   if(valor === null || valor === undefined || valor === '') return '—';
@@ -611,7 +611,7 @@ function criarUrlSnapshot(concurso){
     concurso_referencia:`eq.${concurso}`,
     select:'numero_grupo,posicao_ranking,total_quadras,total_quinas,total_senas,atraso_quadra,atraso_quina,atraso_sena,score_atraso,score_frequencia,score_recencia,score_tendencia,score_consistencia,indice_loteriando',
     order:'posicao_ranking.asc',
-    apikey:LOTERIANDO_PUBLISHABLE_KEY
+
   });
   return `${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
 }
@@ -738,7 +738,7 @@ async function carregarResultadoConcurso(concurso){
     numero:`eq.${concurso}`,
     select:'numero,data_sorteio,dezena_1,dezena_2,dezena_3,dezena_4,dezena_5,dezena_6',
     limit:'1',
-    apikey:LOTERIANDO_PUBLISHABLE_KEY
+
   });
   const url=`${LOTERIANDO_SUPABASE_URL}/rest/v1/concursos?${params.toString()}`;
   const resposta=await fetch(url,{headers:{'apikey':LOTERIANDO_PUBLISHABLE_KEY,'Accept':'application/json'}});
@@ -950,7 +950,7 @@ async function consultarFotografiaColetiva(concurso){
     numero_grupo:'gte.1',
     select:campos,
     order:'numero_grupo.asc',
-    apikey:LOTERIANDO_PUBLISHABLE_KEY
+
   });
   const url=`${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
   const resposta=await fetch(url,{headers:{'apikey':LOTERIANDO_PUBLISHABLE_KEY,'Accept':'application/json','Range':'0-99','Range-Unit':'items'}});
@@ -1023,7 +1023,7 @@ async function carregarEvolucaoGrupo(numeroGrupo){
         numero_grupo:`eq.${numeroGrupo}`,
         select:campos,
         order:'concurso_referencia.desc',
-        apikey:LOTERIANDO_PUBLISHABLE_KEY
+
       });
       const url=`${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
       const fim=Math.min(inicio+tamanho-1,limite-1);
@@ -1065,7 +1065,7 @@ async function consultarHistoricoComparacao(numeroGrupo){
   const limite=evolucaoPeriodoAtual==='todos'?TOTAL_CONCURSOS:Number(evolucaoPeriodoAtual);
   const todos=[];
   for(let inicio=0;inicio<limite;inicio+=1000){
-    const params=new URLSearchParams({numero_grupo:`eq.${numeroGrupo}`,select:campos,order:'concurso_referencia.desc',apikey:LOTERIANDO_PUBLISHABLE_KEY});
+    const params=new URLSearchParams({numero_grupo:`eq.${numeroGrupo}`,select:campos,order:'concurso_referencia.desc'});
     const fim=Math.min(inicio+999,limite-1);
     const url=`${LOTERIANDO_SUPABASE_URL}/rest/v1/snapshot_grupos?${params.toString()}`;
     const resposta=await fetch(url,{headers:{'apikey':LOTERIANDO_PUBLISHABLE_KEY,'Accept':'application/json','Range':`${inicio}-${fim}`,'Range-Unit':'items'}});
@@ -1139,7 +1139,7 @@ async function carregarHistoricoResultados(){
         order:'numero.desc',
         limit:String(tamanho),
         offset:String(inicio),
-        apikey:LOTERIANDO_PUBLISHABLE_KEY
+
       });
       const resp=await fetch(`${LOTERIANDO_SUPABASE_URL}/rest/v1/concursos?${params}`,{
         headers:{'apikey':LOTERIANDO_PUBLISHABLE_KEY,'Accept':'application/json'}
